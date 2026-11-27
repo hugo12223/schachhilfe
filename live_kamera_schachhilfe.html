@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Live-Kamera-Schachhilfe</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#1b2935;--light:#f0d9b5;--dark:#b58863;--green:#64d6a0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f7fa;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif;padding:16px 13px 36px}
+main{max-width:680px;margin:auto}h1{font-size:24px;margin:6px 0 8px}p{line-height:1.45;color:#d4dde5}.panel{background:var(--panel);padding:14px;border-radius:16px;margin:13px 0}
+button,select{border:0;border-radius:11px;padding:12px 14px;background:#304454;color:white;font-size:15px;font-weight:600}
+button.primary{background:var(--green);color:#092016}button:disabled{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.small{font-size:13px;color:#aebdca}
+#videoWrap{position:relative;background:#05090c;border-radius:12px;overflow:hidden;aspect-ratio:4/3}
+video{width:100%;height:100%;object-fit:cover;display:block}
+#camStatus{font-size:13px;color:#b9c9d5;margin-top:8px}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1;border:3px solid #d5c3a5;border-radius:5px;overflow:hidden}
+.sq{border-radius:0;padding:0;display:grid;place-items:center;aspect-ratio:1;font-family:"Arial Unicode MS",serif;font-size:clamp(23px,7vw,46px);line-height:1}
+.sq.light{background:var(--light);color:#151515}.sq.dark{background:var(--dark);color:#151515}
+.palette{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.palette button{min-width:40px;font-size:23px;padding:8px}
+.palette button.active{outline:3px solid var(--green)}
+label{display:block;margin:10px 0 6px}select{max-width:100%}
+.notice{font-size:13px;color:#ffd98b}#result{white-space:pre-wrap;line-height:1.5;color:#d4dde5}
+a{color:#8edfc0}
+</style>
+</head>
+<body><main>
+<h1>♟️ Live-Kamera-Schachhilfe</h1>
+<p>Die Kamera bleibt auf dein echtes Schachbrett gerichtet. Du kannst die Stellung daneben auf dem digitalen Brett eintragen und sie anschließend mit einer Schach-Engine analysieren.</p>
+
+<section class="panel">
+<strong>1. Live-Kamera starten</strong>
+<p class="small">Stelle dein iPhone möglichst senkrecht über das ganze Schachbrett. Erlaube Safari den Kamerazugriff.</p>
+<div id="videoWrap"><video id="video" autoplay playsinline muted></video></div>
+<div class="row" style="margin-top:10px">
+<button class="primary" id="startCam">Kamera starten</button>
+<button id="stopCam">Kamera stoppen</button>
+</div>
+<div id="camStatus">Kamera noch nicht gestartet.</div>
+</section>
+
+<section class="panel">
+<strong>2. Stellung eintragen / kontrollieren</strong>
+<p class="small">Wähle unten eine Figur und tippe auf das Feld, auf dem sie steht. Wähle „Leer“, um eine Figur zu entfernen. Das Brett ist aus Sicht von Weiß ausgerichtet.</p>
+<div class="palette" id="palette"></div>
+<div class="row">
+<button id="startpos">Startaufstellung</button>
+<button id="clear">Brett leeren</button>
+</div>
+<div style="height:12px"></div>
+<div id="board" aria-label="Digitales Schachbrett"></div>
+<label for="turn">Wer ist am Zug?</label>
+<select id="turn"><option value="w">Weiß</option><option value="b">Schwarz</option></select>
+</section>
+
+<section class="panel">
+<strong>3. Stellung analysieren</strong>
+<p class="small">Öffnet die Stellung in Lichess. Dort kannst du die Schach-Engine einschalten und dir den besten Zug samt Pfeil anzeigen lassen.</p>
+<div class="row">
+<button class="primary" id="analyze">♟ Beste Züge analysieren</button>
+<button id="copy">FEN kopieren</button>
+</div>
+<p id="result" aria-live="polite"></p>
+</section>
+<p class="notice">Wichtig: Diese erste Version zeigt das Live-Kamerabild, erkennt die Figuren aber noch nicht automatisch. Du musst die Stellung im digitalen Brett eintragen und kontrollieren. Die Analyse ist nur so richtig wie die eingetragene Stellung. Für automatische Erkennung jeder Figur wäre ein zusätzliches, trainiertes Bilderkennungsmodell nötig.</p>
+</main>
+<script>
+const pieces={'K':'♔','Q':'♕','R':'♖','B':'♗','N':'♘','P':'♙','k':'♚','q':'♛','r':'♜','b':'♝','n':'♞','p':'♟','':'·'};
+const choices=[['','Leer'],['P','Weißer Bauer'],['N','Weißer Springer'],['B','Weißer Läufer'],['R','Weißer Turm'],['Q','Weiße Dame'],['K','Weißer König'],['p','Schwarzer Bauer'],['n','Schwarzer Springer'],['b','Schwarzer Läufer'],['r','Schwarzer Turm'],['q','Schwarze Dame'],['k','Schwarzer König']];
+let board=Array(64).fill(''),chosen='P';
+const boardEl=document.getElementById('board'),palette=document.getElementById('palette');
+function initial(){board=Array(64).fill('');const back='rnbqkbnr';for(let c=0;c<8;c++){board[c]=back[c];board[8+c]='p';board[48+c]='P';board[56+c]=back[c].toUpperCase();}draw();}
+function draw(){boardEl.innerHTML='';for(let i=0;i<64;i++){const r=Math.floor(i/8),c=i%8,b=document.createElement('button');b.className='sq '+((r+c)%2?'dark':'light');b.textContent=pieces[board[i]]||'';b.setAttribute('aria-label',String.fromCharCode(97+c)+(8-r));b.onclick=()=>{board[i]=chosen;draw();};boardEl.appendChild(b);}}
+choices.forEach(([p,n])=>{const b=document.createElement('button');b.textContent=pieces[p];b.title=n;b.setAttribute('aria-label',n);b.onclick=()=>{chosen=p;document.querySelectorAll('.palette button').forEach(x=>x.classList.remove('active'));b.classList.add('active');};palette.appendChild(b);});
+palette.children[1].classList.add('active');
+document.getElementById('startpos').onclick=()=>{initial();document.getElementById('turn').value='w';};
+document.getElementById('clear').onclick=()=>{board=Array(64).fill('');draw();};
+function fen(){let rows=[];for(let r=0;r<8;r++){let row='',empty=0;for(let c=0;c<8;c++){const p=board[r*8+c];if(!p)empty++;else{if(empty){row+=empty;empty=0;}row+=p;}}if(empty)row+=empty;rows.push(row);}return rows.join('/')+' '+document.getElementById('turn').value+' - - 0 1';}
+function validKings(){return board.filter(x=>x==='K').length===1&&board.filter(x=>x==='k').length===1;}
+document.getElementById('analyze').onclick=()=>{if(!validKings()){document.getElementById('result').textContent='Bitte setze genau einen weißen und einen schwarzen König auf das Brett.';return;}const f=fen();document.getElementById('result').textContent='Lichess-Analyse wird in einem neuen Tab geöffnet. Aktiviere dort die Engine, um den besten Zug zu sehen.';window.open('https://lichess.org/analysis/'+encodeURIComponent(f),'_blank','noopener');};
+document.getElementById('copy').onclick=async()=>{const f=fen();try{await navigator.clipboard.writeText(f);document.getElementById('result').textContent='FEN kopiert: '+f;}catch(e){document.getElementById('result').textContent='FEN: '+f;}};
+const video=document.getElementById('video'),camStatus=document.getElementById('camStatus');let stream=null;
+document.getElementById('startCam').onclick=async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('Die Kamera benötigt Safari über eine sichere Verbindung (HTTPS).');stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});video.srcObject=stream;camStatus.textContent='Kamera läuft. Richte sie auf das gesamte Schachbrett.';}catch(e){camStatus.textContent='Kamera konnte nicht gestartet werden: '+e.message+' Öffne die Seite in Safari über HTTPS und erlaube den Kamerazugriff.';}};
+document.getElementById('stopCam').onclick=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;camStatus.textContent='Kamera gestoppt.';};
+initial();
+</script>
+</body></html>
